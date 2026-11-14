@@ -39,7 +39,7 @@ var DefaultParams = Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, Sal
 // claims, so without them a tampered hash could force a huge allocation or
 // run time.
 const (
-	maxMemory     = 1 << 22 // KiB
+	maxMemory     = 1 << 20 // KiB, 1 GiB
 	maxIterations = 100
 )
 
