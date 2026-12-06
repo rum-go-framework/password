@@ -80,7 +80,7 @@ Argon2id (`golang.org/x/crypto/argon2`), random salt from `crypto/rand`, encoded
 $argon2id$v=19$m=<KiB>,t=<iterations>,p=<lanes>$<salt>$<hash>
 ```
 
-Salt and hash are standard base64 without padding. Every hash carries its own parameters, so each row can be verified with the cost it was created with.
+Salt and hash are standard base64 without padding. Decoding is strict: trailing characters, leading zeros, extra `$` segments and an empty salt make the hash invalid (`ErrInvalidHash`). Every hash carries its own parameters, so each row can be verified with the cost it was created with.
 
 `DefaultParams` (used by `Hash`):
 
@@ -99,7 +99,7 @@ Each hash or verification allocates `Memory` KiB and takes tens of milliseconds,
 | Function | Purpose |
 | --- | --- |
 | `Hash(password string) (string, error)` | Hash with `DefaultParams`. |
-| `HashWithParams(p Params, password string) (string, error)` | Hash with custom `Params` and a fresh salt. Returns an error for out-of-range parameters or a zero `SaltLength`. |
+| `HashWithParams(p Params, password string) (string, error)` | Hash with custom `Params` and a fresh salt. Returns an error for out-of-range parameters or a zero `SaltLength` (an empty salt is also rejected when decoding). |
 | `Verify(encoded, password string) (bool, error)` | Constant-time comparison. `(false, nil)` is a wrong password. A non-nil error means `encoded` is unusable, which is a different condition. |
 | `NeedsRehash(encoded string, p Params) bool` | `true` if `encoded` was made with any parameter (including salt or key length) different from `p`, or cannot be parsed. |
 

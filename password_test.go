@@ -103,6 +103,14 @@ func TestVerifyRejectsMalformed(t *testing.T) {
 		{"iterations too large", "$argon2id$v=19$m=8,t=101,p=1$" + salt + "$" + key, ErrInvalidHash},
 		{"zero iterations", "$argon2id$v=19$m=8,t=0,p=1$" + salt + "$" + key, ErrInvalidHash},
 		{"zero parallelism", "$argon2id$v=19$m=8,t=1,p=0$" + salt + "$" + key, ErrInvalidHash},
+		{"version trailing junk", "$argon2id$v=19junk$m=8,t=1,p=1$" + salt + "$" + key, ErrInvalidHash},
+		{"version leading zero", "$argon2id$v=019$m=8,t=1,p=1$" + salt + "$" + key, ErrInvalidHash},
+		{"params trailing junk", "$argon2id$v=19$m=8,t=1,p=1junk$" + salt + "$" + key, ErrInvalidHash},
+		{"params leading zero", "$argon2id$v=19$m=08,t=1,p=1$" + salt + "$" + key, ErrInvalidHash},
+		{"empty salt", "$argon2id$v=19$m=8,t=1,p=1$$" + key, ErrInvalidHash},
+		{"trailing newline", "$argon2id$v=19$m=8,t=1,p=1$" + salt + "$" + key + "\n", ErrInvalidHash},
+		{"newline in salt", "$argon2id$v=19$m=8,t=1,p=1$" + salt + "\n$" + key, ErrInvalidHash},
+		{"embedded CRLF", "$argon2id$v=19$m=8,t=1,p=1$c2FsdH\r\nNhbHRzYWx0$" + key, ErrInvalidHash},
 		{"parallelism overflows uint8", "$argon2id$v=19$m=8,t=1,p=256$" + salt + "$" + key, ErrInvalidHash},
 	}
 	for _, tt := range tests {

@@ -11,6 +11,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"math"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/argon2"
@@ -53,9 +55,6 @@ func HashWithParams(p Params, password string) (string, error) {
 	if err := p.validate(); err != nil {
 		return "", err
 	}
-	if p.SaltLength == 0 {
-		return "", fmt.Errorf("password: salt length must be positive")
-	}
 
 	salt := make([]byte, p.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
@@ -87,9 +86,10 @@ func NeedsRehash(encoded string, p Params) bool {
 }
 
 // validate rejects parameters argon2.IDKey would panic on or that decode would
-// refuse to read back.
+// refuse to read back. An empty salt is refused because it makes every hash of
+// the same password identical.
 func (p Params) validate() error {
-	if p.Memory == 0 || p.Memory > maxMemory || p.Iterations == 0 || p.Iterations > maxIterations ||
+	if p.SaltLength == 0 || p.Memory == 0 || p.Memory > maxMemory || p.Iterations == 0 || p.Iterations > maxIterations ||
 		p.Parallelism == 0 || p.KeyLength == 0 {
 		return fmt.Errorf("password: parameters out of range: %+v", p)
 	}
@@ -97,22 +97,35 @@ func (p Params) validate() error {
 }
 
 func decode(encoded string) (p Params, salt, key []byte, err error) {
+	// The base64 decoder silently skips CR and LF, even in Strict mode.
+	if strings.ContainsAny(encoded, "\r\n") {
+		return Params{}, nil, nil, ErrInvalidHash
+	}
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" {
 		return Params{}, nil, nil, ErrInvalidHash
 	}
 
-	var version int
-	if _, err := fmt.Sscanf(parts[2], "v=%d", &version); err != nil {
+	versionField, ok := strings.CutPrefix(parts[2], "v=")
+	if !ok {
+		return Params{}, nil, nil, ErrInvalidHash
+	}
+	version, err := strconv.ParseUint(versionField, 10, 32)
+	if err != nil || strconv.FormatUint(version, 10) != versionField {
 		return Params{}, nil, nil, ErrInvalidHash
 	}
 	if version != argon2.Version {
 		return Params{}, nil, nil, ErrIncompatibleVersion
 	}
 
-	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.Memory, &p.Iterations, &p.Parallelism); err != nil {
+	// Re-encoding and comparing rejects what Sscanf would let through: trailing
+	// junk, signs, leading zeros and whitespace.
+	var m, t, par uint64
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &m, &t, &par); err != nil ||
+		fmt.Sprintf("m=%d,t=%d,p=%d", m, t, par) != parts[3] || m > maxMemory || t > maxIterations || par > math.MaxUint8 {
 		return Params{}, nil, nil, ErrInvalidHash
 	}
+	p.Memory, p.Iterations, p.Parallelism = uint32(m), uint32(t), uint8(par)
 
 	enc := base64.RawStdEncoding.Strict()
 	if salt, err = enc.DecodeString(parts[4]); err != nil {
